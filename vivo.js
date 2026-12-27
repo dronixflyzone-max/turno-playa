@@ -2,6 +2,7 @@
 import {registrar,ahora} from './datos.js';
 import {CFG,P,plata,promoDe,promoTxt,aplica,turno} from './config.js';
 import {camino} from './camino.js';
+import {NOMBRE_COMPAF,EMERGENCIAS,pedidosCompaf,clientesVivo,precio,azar as alguno} from './extra.js';
 import {pedidosCompa,preguntasJefe,NOMBRE_COMPA} from './equipo.js';
 const azar=a=>a[Math.floor(Math.random()*a.length)];
 const tipos=()=>({
@@ -62,6 +63,12 @@ let tarea=null,hechas=0,dadas=0,proxima=0,pendientes=[];
 // equipo: el encargado y el compañero caminan solos, se acercan y te hablan
 const compa=c.persona(0xb98560,0x1a120c,0x0f766e,true);compa.visible=false;scene.add(compa);
 const cartelito=(g,t,color)=>{const et=cartel(1.3,.3,[t],0,0,0,color);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:et.material.map}));scene.remove(et);sp.scale.set(1.1,.26,1);sp.position.set(0,1.65,0);g.add(sp);g.userData.et=sp};
+// compañera y clientes que llegan caminando
+const compaf=c.persona(0xc99274,0x3b1f12,0x7a2f6b,true);compaf.visible=false;scene.add(compaf);
+{const h=c.mat(0x3b1f12,0,.85),pelo=c.mesh(new THREE.SphereGeometry(.09,20,14),h,0,1.22,-.13,compaf);pelo.scale.set(1,2.1,.8)}
+const caminante=c.persona(0xc98e6b,0x2b1d14,0x8a6d2f,true);caminante.visible=false;scene.add(caminante);
+const BASE_COMPAF=V(2.2,.32,-9.8),PUERTA=V(-9,.32,1.5);
+cartelito(caminante,'Cliente','#5a4a12');cartelito(compaf,'Compañera · '+NOMBRE_COMPAF,'#7a2f6b');
 cartelito(compa,'Compañero · '+NOMBRE_COMPA,'#0f766e');cartelito(encargado,'Encargado','#1b3f7a');
 const BASE_JEFE=V(-4.3,.32,-10.9),BASE_COMPA=V(4,.32,-10);
 let visita=null,pedidos=[],preguntas=[],prox={compa:0,jefe:0},aviso=null,servicio=null,rutas=new Map();
@@ -71,14 +78,26 @@ function andar(n,meta,dt){let q=rutas.get(n);if(!q||lejosDe(q.meta,meta)>.8||per
  const p=q.ruta[0];if(!p)return true;const dx=p.x-n.position.x,dz=p.z-n.position.z,l=Math.hypot(dx,dz),v=2.6*dt;
  if(l<=v){n.position.x=p.x;n.position.z=p.z;q.ruta.shift();return !q.ruta.length}n.position.x+=dx/l*v;n.position.z+=dz/l*v;n.rotation.y=Math.atan2(dx,dz);return false}
 const mirar=n=>n.rotation.y=Math.atan2(yo.x-n.position.x,yo.z-n.position.z);
-function pedirVisita(tipo){const l=tipo==='compa'?pedidos:preguntas,q=l.shift();if(!q)return;const nombre=tipo==='compa'?NOMBRE_COMPA:'Encargado';
- visita={tipo,n:tipo==='compa'?compa:encargado,nombre,q};avisar(tipo==='compa'?`${nombre}: che, ¿me das una mano?`:'Encargado: vení, una consulta.')}
-function atenderVisita(){const v=visita,q=v.q,p={T:{nombre:v.nombre},t:performance.now()};say(q[0],v.tipo==='compa'?1.2:.8);ruta=[];girar=false;anillo.visible=false;yaw=Math.atan2(yo.x-v.n.position.x,yo.z-v.n.position.z);pitch=-.3;cam.rotation.set(pitch,yaw,0);mirar(v.n);
- preguntar(p,v.tipo==='compa'?'Compañerismo':'Tareas',q[0],q[1],q[2],()=>{visita=null;rutas.delete(v.n);prox[v.tipo]=v.tipo==='compa'?22:30;say(v.tipo==='compa'?'Gracias, me salvaste':'Bien, seguí',v.tipo==='compa'?1.2:.8)},false,null,v.tipo==='compa'?'Compañero':'Encargado')}
+let pedidosF=[],clientes=[],stock,vendido,emerg=null;
+const QUIEN={compa:{n:()=>compa,nombre:NOMBRE_COMPA,caso:'Compañero',area:'Compañerismo',voz:1.2,espera:28},jefe:{n:()=>encargado,nombre:'Encargado',caso:'Encargado',area:'Tareas',voz:.8,espera:35},compaf:{n:()=>compaf,nombre:NOMBRE_COMPAF,caso:'Compañera',area:'Compañerismo',voz:1.3,espera:45},cli:{n:()=>caminante,nombre:'Cliente',caso:'Tienda',area:'Atención',voz:1,espera:30}};
+function pedirVisita(tipo){const l={compa:pedidos,jefe:preguntas,compaf:pedidosF,cli:clientes}[tipo],q=l.shift();if(!q)return;const w=QUIEN[tipo];
+ const pasos=tipo==='cli'?q.pasos:[{dice:q[0],opts:q[1],por:q[2]}];visita={tipo,n:w.n(),nombre:w.nombre,pasos,item:q.item};
+ if(tipo==='cli'){caminante.visible=true;caminante.position.copy(PUERTA)}
+ avisar(tipo==='cli'?'Llegó un cliente caminando. Atendelo.':tipo==='jefe'?'Encargado: vení, una consulta.':`${w.nombre}: che, ¿me das una mano?`)}
+function atenderVisita(){const v=visita,w=QUIEN[v.tipo],p={T:{nombre:w.nombre},t:performance.now()};ruta=[];girar=false;anillo.visible=false;yaw=Math.atan2(yo.x-v.n.position.x,yo.z-v.n.position.z);pitch=-.3;cam.rotation.set(pitch,yaw,0);mirar(v.n);
+ const sig=i=>{if(i>=v.pasos.length){visita=null;rutas.delete(v.n);prox[v.tipo]=w.espera;if(v.item&&stock[v.item]>0){const cuantos=v.item==='garrafa'?1:+(v.pasos[0].dice.match(/dame (\d+)/)?.[1]||1);stock[v.item]-=cuantos;vendido[v.item]=(vendido[v.item]||0)+cuantos}return say('Gracias',w.voz)}
+  const q=v.pasos[i];say(q.dice,w.voz);preguntar(p,q.area||w.area,q.dice,q.opts,q.por,()=>sig(i+1),false,null,w.caso)};sig(0)}
+// emergencia: interrumpe todo, hay que resolverla paso a paso
+function emergencia(){const k=alguno(Object.keys(EMERGENCIAS)),e=EMERGENCIAS[k],pasos=e.pasos(),p={T:{nombre:e.nombre},t:performance.now()};emerg=null;enMano=null;quitarManga();for(const a of autos)if(['importe','tanque','cargar','colgar'].includes(a.paso))a.paso='pico';
+ ruta=[];girar=false;anillo.visible=false;yo.x=-6.3;yo.z=6;yaw=0;pitch=-.42;cam.position.copy(yo);cam.rotation.set(pitch,yaw,0);c.emergencia.poner(k,-5,1.5);autoEm.visible=k!=='herido';avisar('¡EMERGENCIA! '+e.dice,false);say(e.dice,1);
+ const sig=i=>{if(i>=pasos.length){c.emergencia.poner(null);autoEm.visible=false;return avisar('Encargado: bien, situación controlada.')}const q=pasos[i];preguntar(p,'Emergencia',q.dice,q.opts,q.por,()=>sig(i+1),true,null,e.nombre)};sig(0)}
+const autoEm=car.clone(true);autoEm.position.set(-5,0,1.5);autoEm.rotation.y=Math.PI;autoEm.visible=false;scene.add(autoEm);
 function equipo(dt){
- for(const n of[compa,encargado])n.userData.et.visible=lejosDe(n.position,yo)>3.2;
+ for(const n of[compa,encargado,compaf,caminante])n.userData.et.visible=lejosDe(n.position,yo)>3.2;
  // quién se acerca ahora
- if(!visita&&!abierto&&!fin){prox.compa-=dt;prox.jefe-=dt;if(prox.compa<=0&&pedidos.length)pedirVisita('compa');else if(prox.jefe<=0&&preguntas.length)pedirVisita('jefe')}
+ if(!visita&&!abierto&&!fin){for(const k in prox)prox[k]-=dt;if(emerg!==null)emerg-=dt;const toca=['cli','compa','jefe','compaf'].find(k=>prox[k]<=0&&{compa:pedidos,jefe:preguntas,compaf:pedidosF,cli:clientes}[k].length);if(emerg!==null&&emerg<=0)emergencia();else if(toca)pedirVisita(toca)}
+ if(visita?.tipo!=='compaf'&&lejosDe(compaf.position,BASE_COMPAF)>.6)andar(compaf,BASE_COMPAF,dt);
+ if(visita?.tipo!=='cli'&&caminante.visible){andar(caminante,PUERTA,dt);if(lejosDe(caminante.position,PUERTA)<.8)caminante.visible=false}
  if(visita){const d=V(yo.x,0,yo.z);if(lejosDe(visita.n.position,d)>1.5)andar(visita.n,d,dt);else mirar(visita.n)}
  if(visita?.tipo!=='jefe'){if(lejosDe(encargado.position,BASE_JEFE)>.6)andar(encargado,BASE_JEFE,dt);else encargado.rotation.y=0}
  if(visita?.tipo==='compa')return;
@@ -112,9 +131,9 @@ function crearAuto(){const TIPOS=tipos(),tipo=azar(Object.keys(TIPOS)),g=car.clo
  g.position.set(32,0,0);cont.add(g);return a}
 function empezar(){c.apagar();ruta=[];girar=false;anillo.visible=false;api.activo=true;encargado.visible=true;tarea=null;hechas=dadas=0;proxima=12;pendientes=TAREAS().map(t=>[Math.random(),t]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]).slice(0,5);fin=false;ui.hidden=false;$('low').hidden=true;abierto=false;enMano=null;log=[];atendidos=0;total=6;cola=0;espera=0;yo=V(1.5,1.65,3.6);yaw=.55;pitch=-.12;
  autos.forEach(a=>cont.remove(a.g));autos=[];for(let i=0;i<total+2;i++){const a=crearAuto();a.g.position.set(9+i*5,0,0);if(i===1||i===4){a.compa=true;a.desc=0}autos.push(a)}
- compa.visible=true;compa.position.copy(BASE_COMPA);encargado.position.copy(BASE_JEFE);visita=null;servicio=null;rutas.clear();pedidos=pedidosCompa().slice(0,4);preguntas=preguntasJefe().slice(0,3);prox={compa:30,jefe:55};
- avisar(`Encargado: ${turno().saludo}. ${promoDe(CFG.dia)?'Promo de este turno: '+promoTxt(promoDe(CFG.dia))+'. Contala antes de cargar.':'En este turno no hay promo.'} ${NOMBRE_COMPA} te acompaña.`);api.estado=()=>({visita,compa,encargado,prox,marcaT,ir,tocar,ruta,autos,yo,enMano,abierto,accion:accion()?.texto,atendidos,tarea,destino,actual});}
-function salir(){$('snd').style.top='';$('gfx').style.top='';if(!api.activo)return;ruta=[];anillo.visible=false;api.activo=false;ui.hidden=true;encargado.visible=compa.visible=false;visita=null;servicio=null;aviso=null;c.camion.visible=false;tarea=null;marca.visible=marcaT.visible=false;cargando=false;quitarManga();autos.forEach(a=>cont.remove(a.g));autos=[];api.estado=null}
+ compa.visible=true;compa.position.copy(BASE_COMPA);encargado.position.copy(BASE_JEFE);visita=null;servicio=null;rutas.clear();pedidos=pedidosCompa().slice(0,4);preguntas=preguntasJefe().slice(0,3);prox={compa:30,jefe:55,compaf:45,cli:18};pedidosF=pedidosCompaf().slice(0,3);stock={ficha:50,hielo:20,carbon:12,lena:10,aceite:12,garrafa:Math.floor(Math.random()*4)};vendido={};clientes=clientesVivo(stock);emerg=50+Math.random()*60;compaf.visible=true;compaf.position.copy(BASE_COMPAF);caminante.visible=false;autoEm.visible=false;
+ avisar(`Encargado: ${turno().saludo}. ${promoDe(CFG.dia)?'Promo de este turno: '+promoTxt(promoDe(CFG.dia))+'. Contala antes de cargar.':'En este turno no hay promo.'} ${NOMBRE_COMPA} y ${NOMBRE_COMPAF} te acompañan. Recibís 50 fichas y ${stock.garrafa} garrafas.`);api.estado=()=>({visita,compa,encargado,prox,marcaT,ir,tocar,ruta,autos,yo,enMano,abierto,accion:accion()?.texto,atendidos,tarea,destino,actual});}
+function salir(){$('snd').style.top='';$('gfx').style.top='';if(!api.activo)return;ruta=[];anillo.visible=false;api.activo=false;ui.hidden=true;encargado.visible=compa.visible=compaf.visible=caminante.visible=autoEm.visible=false;c.emergencia.poner(null);visita=null;servicio=null;aviso=null;c.camion.visible=false;tarea=null;marca.visible=marcaT.visible=false;cargando=false;quitarManga();autos.forEach(a=>cont.remove(a.g));autos=[];api.estado=null}
 function quitarManga(){if(manga){scene.remove(manga);manga.geometry.dispose();manga=null}}
 const surtidor=a=>{const s=SPOTS[a.spot],I=ISLAS[s.isla];return V(I.x-.5,0,I.z+s.lado*.85)};
 const ventana=a=>V(a.g.position.x,0,a.g.position.z+(SPOTS[a.spot].lado>0?1.75:-1.75));
@@ -129,7 +148,7 @@ function actual(){const act_=autos.filter(a=>a.llego&&a.paso!=='chau'&&!a.compa)
 const cercaTarea=()=>!!tarea&&(tarea.camion?Math.hypot(10-yo.x,-8.5-yo.z)<4.5:cercaDe(tarea.punto));
 function accion(){if(abierto||fin)return null;
  if(cercaTarea())return tarea.accion;
- if(visita&&lejosDe(visita.n.position,yo)<2.2)return{texto:visita.tipo==='compa'?'Ayudar a '+visita.nombre:'Contestar al encargado',hacer:atenderVisita};const a=autos.filter(a=>a.llego&&a.paso!=='chau'&&!a.compa&&cercaDe(destino(a))).sort((a,b)=>(b===enMano)-(a===enMano))[0];if(!a)return null;
+ if(visita&&lejosDe(visita.n.position,yo)<2.2)return{texto:visita.tipo==='cli'?'Atender al cliente':visita.tipo==='jefe'?'Contestar al encargado':'Ayudar a '+visita.nombre,hacer:atenderVisita};const a=autos.filter(a=>a.llego&&a.paso!=='chau'&&!a.compa&&cercaDe(destino(a))).sort((a,b)=>(b===enMano)-(a===enMano))[0];if(!a)return null;
  if(enMano&&a!==enMano&&['pico','importe'].includes(a.paso))return{texto:'Ya tenés un pico en la mano',hacer(){}};
  return{saludo:{texto:'Saludar',hacer:()=>saludo(a)},pico:{texto:'Agarrar pico',hacer:()=>pico(a)},importe:{texto:'Marcar la carga',hacer:()=>marcar(a)},tanque:{texto:'Poner el pico en el tanque',hacer:()=>{a.paso='cargar'}},
   cargar:{texto:'Mantener para cargar',mantener:a},colgar:{texto:'Colgar el pico',hacer:()=>{enMano=null;quitarManga();a.paso='ofrecer'}},ofrecer:{texto:'Ofrecer servicios',hacer:()=>ofrecer(a)},cobrar:{texto:'Cobrar',hacer:()=>cobrar(a)},aceite:{texto:'Elegir aceite',hacer:()=>preguntar(a,'Promociones','¿Qué aceite llevás?',['El que indica el manual del auto o pide el cliente','El más caro, sin preguntar','Cualquiera que esté a mano'],'Se usa el aceite que corresponde al motor',()=>a.paso='capot',true)},capot:{texto:'Poner el aceite',hacer:()=>preguntar(a,'Seguridad','Antes de abrir y cargar aceite…',['Motor apagado, mido la varilla y cargo de a poco','Con el motor en marcha','Vuelco todo el litro sin medir'],'Motor apagado y controlar el nivel',()=>a.paso='cobrar',true)},despedir:{texto:'Despedir',hacer:()=>despedir(a)}}[a.paso]}
@@ -191,7 +210,12 @@ function facturar(a){if(!a.comp){a.paso='despedir';return}
   d.querySelectorAll('button,input').forEach(q=>q.disabled=true);d.classList.remove('alto');
   resultado(a,'Facturación','Emitir comprobante',`${NP[el.prod]} / ${el.comp}`,!mal.length,mal.length?'Revisá: '+mal.join(', '):'Comprobante correcto',()=>a.paso='despedir',`${NP[a.prod]} / ${a.comp}`);d.scrollTop=d.scrollHeight}}
 function despedir(a){preguntar(a,'Promociones','Antes de que se vaya…',['¡Gracias, que tenga buen viaje!','Corra el auto','(Me voy sin saludar)'],'Siempre despedir',()=>{a.paso='chau';atendidos++;avisar(a.sat>=80?'Encargado: muy bien, ese cliente se fue contento.':a.sat>=50?'Encargado: bien, pero podés mejorar el trato.':'Encargado: ese se fue molesto. Repasá el speech.',false);a.et.visible=false;const p=a.g.position;a.ruta=[V(-9,0,p.z),V(-26,0,p.z)];if(atendidos===total)setTimeout(terminar,1500)})}
-function terminar(){if(!api.activo)return;fin=true;abierto=true;marca.visible=marcaT.visible=false;const seg=Math.round((performance.now()-t0)/1000),mios=autos.filter(a=>!a.compa),prom=Math.round(mios.reduce((s,a)=>s+a.sat,0)/mios.length);
+// antes del resumen: el recuento con lo que vendiste en este turno
+function terminar(){if(!api.activo)return;fin=true;abierto=true;marca.visible=marcaT.visible=false;c.emergencia.poner(null);
+ const l=[['ficha','fichas de aire'],['garrafa','garrafas llenas'],['hielo','bolsas de hielo']];
+ const cuenta=i=>{if(i>=l.length)return resumir();const[k,nom]=l[i],v=vendido[k]||0,d=panel(`<small>Cierre de stock</small><br><b>¿Cuántas ${nom} tienen que quedar?</b><div class="cuenta">Arrancaste con ${stock[k]+v} y vendiste ${v}</div><div id="ans">Respuesta: …</div><div class="pad"></div>`);d.dataset.ok=stock[k];const p={T:{nombre:'Cierre de stock'},t:performance.now()};
+  teclado(d,'Respuesta:',String,x=>resultado(p,'Stock','Recuento de '+nom,String(x),x===stock[k],`Quedan ${stock[k]}: inicial menos ventas`,()=>cuenta(i+1),String(stock[k]),'Cierre de stock'))};cuenta(0)}
+function resumir(){const seg=Math.round((performance.now()-t0)/1000),mios=autos.filter(a=>!a.compa),prom=Math.round(mios.reduce((s,a)=>s+a.sat,0)/mios.length);
  const partida=registrar(log,[...new Set(log.map(r=>r.caso))].filter(n=>n==='Descarga de camión').concat('Turno en vivo'));
  c.resumen(partida,`<div class="fila"><span>Autos atendidos</span><span>${atendidos}</span></div><div class="fila"><span>Satisfacción promedio</span><span>${prom}%</span></div><div class="fila"><span>Tareas del encargado</span><span>${hechas} de ${dadas}</span></div><div class="fila"><span>Tiempo</span><span>${Math.floor(seg/60)} min ${seg%60} s</span></div>`)}
 // choques: siempre se empuja hacia afuera, nunca queda trabado
@@ -229,7 +253,7 @@ function tick(dt,keys){if(!t0||!autos.some(a=>a.spot!==null))t0=t0&&autos.some(a
  marcaT.visible=!!tarea&&!abierto&&!cercaTarea();if(marcaT.visible)marcaT.position.set(tarea.camion?10:tarea.punto.x,(tarea.camion?3.4:2.4)+Math.sin(performance.now()/220)*.1,tarea.camion?-9.6:tarea.punto.z);
  let txt=fin?'Fin del turno':obj?`<small>${atendidos}/${total} · ${obj.T.nombre} · Isla ${SPOTS[obj.spot].isla+1}</small><br>${NOMBRE[obj.paso]||''}<div class="pasos">${ORDEN.map((p,i)=>`<i class="${i<ORDEN.indexOf(obj.paso==='aceite'||obj.paso==='capot'?'ofrecer':obj.paso)?'hecho':p===obj.paso?'aca':''}"></i>`).join('')}</div>${c.satHTML(obj.sat)}`:`<small>${atendidos}/${total} atendidos</small><br>Esperá: llega un auto. Tocá el piso para caminar`;
  if(aviso&&performance.now()<aviso.hasta&&!fin)txt+=`<div class="jefe">${aviso.t}</div>`;
- else if(visita&&!fin)txt+=`<div class="jefe">${visita.tipo==='compa'?visita.nombre+' necesita una mano':'El encargado quiere preguntarte algo'}</div>`;
+ else if(visita&&!fin)txt+=`<div class="jefe">${visita.tipo==='cli'?'Hay un cliente esperando':visita.tipo==='jefe'?'El encargado quiere preguntarte algo':visita.nombre+' necesita una mano'}</div>`;
  if(tarea&&!fin)txt+=`<div class="jefe ir"><b>Encargado:</b> ${tarea.dice}<br><u>Tocá acá para ir</u></div>`;
  if($('top').dataset.t!==txt||$('top').innerHTML.length===0){$('top').innerHTML=txt;$('top').dataset.t=txt}
  $('snd').style.top=$('salir').style.top=($('top').offsetHeight+14)+'px';$('gfx').style.top=($('top').offsetHeight+14)+'px';$('promos').style.top=($('top').offsetHeight+52)+'px';}

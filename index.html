@@ -33,6 +33,7 @@ body.claro button.op,body.claro .pad button,body.claro .ops button,body.claro in
 body.claro button.sel{background:var(--marca,#0f766e);color:#fff}body.claro button.bien{background:#1f7a4d;color:#fff}body.claro button.mal{background:#a33730;color:#fff}
 body.claro small{color:#51606f}body.claro .si{color:#13764a}body.claro .no{color:#b3261e}body.claro #ans{color:#13764a}body.claro .jefe{color:#8a5a00}
 .turnos{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:5px}
+.pieza{cursor:pointer}svg .pieza text,svg>text{font:600 10px system-ui;text-anchor:middle}.pieza text{fill:#fff;opacity:0}svg.ver .pieza>text:last-child{opacity:1}.pieza.bien>rect:first-child,.pieza.bien>circle:first-child{stroke:#2fb171;stroke-width:5}.pieza.mal>rect:first-child,.pieza.mal>circle:first-child{stroke:#e05a4e;stroke-width:5}
 </style></head><body>
 <div id="top" class="p"></div><button id="gfx">Gráficos: altos</button><button id="snd">Voz: sí</button><div id="low" class="p"></div>
 <script type="module" src="./juego.js"></script>

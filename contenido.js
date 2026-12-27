@@ -1,6 +1,7 @@
 // CONTENIDO del simulador, contado por un playero. Se edita acá sin tocar el motor (juego.js).
 // o(área, lo que pasa, [respuesta correcta, otras...], explicación, extra)
 import {CFG,P,plata,promoDe,promoTxt,DIAS,TURNOS,turno} from './config.js';
+import {casosExtra,MODULOS_EXTRA} from './extra.js';
 const o=(area,dice,opts,por,x={})=>({t:'op',area,dice,opts,por,...x});
 const hose=i=>o('Atención','Elegí la manguera.',[P(i),...[0,1,2,3].filter(a=>a!==i).map(P)],'Cargar exactamente lo que pidió',{donde:'surtidor'});
 const vuelto=()=>({t:'vuelto',area:'Cobro'});
@@ -105,14 +106,15 @@ const cobros=()=>[
   o('Cobro','«Anotalo en la cuenta de la empresa.»',['Verifico que la empresa y la patente estén autorizadas','Lo anoto sin mirar','Le digo que no existe eso'],'Solo patentes autorizadas'),
   o('Cobro','Está autorizado.',['Hago el remito y el chofer lo firma','No hace falta firma','Lo apunto en un papelito'],'Remito firmado')]},
  {nombre:'Vuelto en efectivo',auto:0x8b9299,pasos:Array.from({length:5},vuelto)}];
-export function escenas(){const f=fijas(),n=x=>f.find(e=>e.nombre===x),c=cobros();
+function base(){const f=fijas(),n=x=>f.find(e=>e.nombre===x),c=cobros();
  return[n('Inicio de turno'),n('Cliente habitual'),n('No quiere nada'),promo(),n('Cliente apurado'),n('Cliente indeciso'),n('Cliente enojado'),...c,n('Derrame'),n('Descarga de camión'),n('Camión sin cupo')]}
 export const descargaViva=()=>descarga();
+export const escenas=()=>[...base(),...casosExtra()];
 export const MODULOS=[
  {nombre:'Inicio de turno',casos:['Inicio de turno']},
  {nombre:'Atención en playa',casos:['Cliente habitual','No quiere nada','Promo del día'],vivo:true},
  {nombre:'Clientes difíciles',casos:['Cliente apurado','Cliente indeciso','Cliente enojado']},
  {nombre:'Cobro',casos:['Cobro con tarjeta','Cobro con app o QR','Cuenta corriente','Vuelto en efectivo']},
  {nombre:'Derrame',casos:['Derrame']},
- {nombre:'Descarga del camión',casos:['Descarga de camión','Camión sin cupo']}];
+ {nombre:'Descarga del camión',casos:['Descarga de camión','Camión sin cupo']},...MODULOS_EXTRA];
 export const moduloDe=caso=>MODULOS.find(m=>m.casos.includes(caso))?.nombre||'Atención en playa';

@@ -5,3 +5,4 @@ Proyecto de práctica, sin relación oficial con ninguna petrolera. Precios, pro
 Usa three.js (licencia en LICENSE-three.txt).
 
 Tres turnos (mañana, tarde, noche). En el turno en vivo el encargado participa y el compañero «Nico» (inventado) atiende autos y pide ayuda.
+Tienda, garrafas, bidones, motor, emergencias y control de stock en extra.js. Bidones e incendio según Decreto 2407/83: revisar contra el protocolo de cada estación.
